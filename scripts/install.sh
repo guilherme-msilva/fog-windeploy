@@ -52,6 +52,7 @@ chmod -R 775 "$APP_DIR/data"
 echo "=== [4/5] Configuring Apache Alias (/fogwindeploy) ==="
 cat <<EOF > "$APACHE_CONF"
 Alias /fogwindeploy/public/files /opt/fog-windeploy/data/provisioning
+Alias /fogwindeploy/winpe /images/winpe
 Alias /fogwindeploy /opt/fog-windeploy/app
 
 <Directory /opt/fog-windeploy/app>
@@ -62,6 +63,12 @@ Alias /fogwindeploy /opt/fog-windeploy/app
 </Directory>
 
 <Directory /opt/fog-windeploy/data/provisioning>
+    Options -Indexes
+    AllowOverride None
+    Require all granted
+</Directory>
+
+<Directory /images/winpe>
     Options -Indexes
     AllowOverride None
     Require all granted

@@ -30,7 +30,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
             escapeshellarg($logFile)
         );
         exec($cmd);
-        $flash = "Publishing '$isoFile' to WinPE entry '$entryName' (target: $winpeDir) and Samba ($sambaDir).";
+
+        // Automatically create/update iPXE menu entry in FOG 1.8 via API
+        $apiMsg = '';
+        $fogUrl = rtrim((string)$s['fog_url'], '/');
+        $fogToken = trim((string)$s['fog_api_token']);
+        if ($fogUrl !== '' && $fogToken !== '' && function_exists('curl_init')) {
+            $apiBase = preg_match('#/api/v1$#', $fogUrl) ? $fogUrl : $fogUrl . '/api/v1';
+            $fogHost = parse_url($fogUrl, PHP_URL_SCHEME) . '://' . parse_url($fogUrl, PHP_URL_HOST);
+            $winpeHttp = $fogHost . '/fogwindeploy/winpe/' . rawurlencode($entryName);
+            $params = "kernel \${fog-ip}/fog/service/ipxe/wimboot\n"
+                    . "imgfetch --name BCD {$winpeHttp}/BCD BCD\n"
+                    . "imgfetch --name boot.sdi {$winpeHttp}/boot.sdi boot.sdi\n"
+                    . "imgfetch --name boot.wim {$winpeHttp}/boot.wim boot.wim\n"
+                    . "boot || goto MENU";
+
+            $headers = ['Content-Type: application/json'];
+            if (str_starts_with($fogToken, 'fog_')) {
+                $headers[] = 'Authorization: Bearer ' . $fogToken;
+            } else {
+                $headers[] = 'fog-api-token: ' . $fogToken;
+                if (!empty($s['fog_user_token'])) {
+                    $headers[] = 'fog-user-token: ' . $s['fog_user_token'];
+                }
+            }
+
+            $payload = json_encode([
+                'name'        => 'fogwindeploy-' . $entryName,
+                'description' => 'FOGWinDeploy: ' . $entryName . ' (' . $isoFile . ')',
+                'params'      => $params,
+                'menuShowID'  => 1,
+                'default'     => 0,
+            ]);
+
+            $ch = curl_init($apiBase . '/pxemenuoptions/create');
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $payload,
+                CURLOPT_HTTPHEADER     => $headers,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 10,
+                CURLOPT_SSL_VERIFYPEER => empty($s['fog_skip_tls_verify']),
+                CURLOPT_SSL_VERIFYHOST => empty($s['fog_skip_tls_verify']) ? 2 : 0,
+            ]);
+            curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            $apiMsg = ($httpCode >= 200 && $httpCode < 300)
+                ? ' FOG iPXE menu entry created automatically!'
+                : " (FOG API returned HTTP {$httpCode} — verify API token in Settings or add the iPXE entry manually).";
+        } else {
+            $apiMsg = ' (Configure FOG URL & API Token in Settings to auto-register the iPXE menu entry).';
+        }
+
+        $flash = "Publishing '$isoFile' to WinPE entry '$entryName' (target: $winpeDir) and Samba ($sambaDir)." . $apiMsg;
     }
 }
 
