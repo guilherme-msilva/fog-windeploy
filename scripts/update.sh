@@ -38,6 +38,18 @@ if [[ ! -f "$APP_DIR/data/sso.secret" ]]; then
     chmod 640 "$APP_DIR/data/sso.secret"
 fi
 chown -R www-data:www-data "$APP_DIR/data"
+APACHE_CONF="/etc/apache2/conf-available/fogwindeploy.conf"
+if [[ -f "$APACHE_CONF" ]] && ! grep -q "/fogwindeploy/winpe" "$APACHE_CONF"; then
+    sed -i 's|Alias /fogwindeploy /opt/fog-windeploy/app|Alias /fogwindeploy/winpe /images/winpe\nAlias /fogwindeploy /opt/fog-windeploy/app|' "$APACHE_CONF"
+    cat <<EOF >> "$APACHE_CONF"
+
+<Directory /images/winpe>
+    Options -Indexes
+    AllowOverride None
+    Require all granted
+</Directory>
+EOF
+fi
 systemctl reload apache2
 
 echo ""
