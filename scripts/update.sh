@@ -19,6 +19,7 @@ if [[ ! -d "$APP_DIR" ]]; then
 fi
 
 echo "=== [1/4] Updating web app ($APP_DIR/app) ==="
+apt-get install -y -qq php-xml >/dev/null 2>&1 || true
 rm -rf "$APP_DIR/app"
 cp -r "$REPO_DIR/app" "$APP_DIR/app"
 

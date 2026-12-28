@@ -121,7 +121,7 @@ fwd_render_header(t('iso.title'), 'iso');
             </div>
             <div>
                 <label><?= h(t('iso.profile')) ?></label>
-                <select name="profile_id" required>
+                <select name="profile_id" id="isoProfileSel" required onchange="showProfileSummary()">
                     <option value="">-- <?= h(t('iso.profile')) ?> --</option>
                     <?php foreach ($profiles as $p): ?>
                         <option value="<?= h((string)$p['id']) ?>"><?= h((string)$p['name']) ?></option>
@@ -133,6 +133,7 @@ fwd_render_header(t('iso.title'), 'iso');
                 <input type="text" name="output_name" value="Win11-Custom.iso" required>
             </div>
         </div>
+        <div id="profileSummary" class="flash ok" style="margin-top:14px;display:none;"></div>
         <div style="margin-top:16px;"><button class="btn" type="submit"><?= h(t('iso.build_btn')) ?></button></div>
     </form>
 </div>
@@ -171,6 +172,24 @@ fwd_render_header(t('iso.title'), 'iso');
 </div>
 
 <script>
+const profileMeta = <?= json_encode(array_reduce($profiles, function($acc, $p) {
+    $acc[$p['id']] = [
+        'name'     => $p['name'] ?? $p['id'],
+        'oobe'     => !empty($p['skip_oobe']) ? '100% Unattended' : 'Interactive OOBE',
+        'delivery' => strtoupper((string)($p['delivery_mode'] ?? 'https')),
+        'packages' => (array)($p['linked_packages'] ?? []),
+    ];
+    return $acc;
+}, [])) ?>;
+function showProfileSummary() {
+    const id = document.getElementById('isoProfileSel').value;
+    const box = document.getElementById('profileSummary');
+    if (!id || !profileMeta[id]) { box.style.display = 'none'; return; }
+    const m = profileMeta[id];
+    const pkgs = m.packages.length ? m.packages.join(', ') : 'None';
+    box.innerHTML = '<strong>' + m.name + '</strong> — OOBE: <code>' + m.oobe + '</code> | Delivery: <code>' + m.delivery + '</code> | Linked packages: <code>' + pkgs + '</code>';
+    box.style.display = 'block';
+}
 async function uploadIso() {
     const input = document.getElementById('isoFile');
     const status = document.getElementById('uploadStatus');

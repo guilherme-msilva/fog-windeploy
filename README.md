@@ -4,24 +4,26 @@
 
 ## Features
 
-- **Visual `unattend.xml` / `autounattend.xml` Builder** — Create reusable deployment profiles without Windows ADK/WSIM:
+- **Visual `unattend.xml` / `autounattend.xml` Builder** — Modern CRUD UI (list view + dedicated create/edit form) to build reusable deployment profiles without Windows ADK/WSIM:
+  - Import existing `unattend.xml` / `autounattend.xml` files (upload or paste)
   - Language, locale, keyboard layout, and timezone
-  - Local administrator account & AutoLogon
-  - Toggle between 100% unattended OOBE or showing specific screens (computer name, user creation, wireless)
+  - Local administrator account & 3-mode **AutoLogon** (Disabled, Limited N times, Always/Unlimited with security notice)
+  - Toggle between 100% unattended OOBE (with quick presets) or showing specific screens
   - Optional Active Directory domain join
-  - Optional Entra ID / provisioning package (`.ppkg`) bootstrap
+  - Link one or more **Provisioning Packages** with per-profile delivery mode (**Dynamic HTTPS** or **Embedded Offline**)
   - Custom FirstLogonCommands scripts
-- **Provisioning & Scripts Hub** — Manage `config.json`, `.ppkg` packages, driver ZIPs, and PowerShell post-deploy scripts from the browser.
-- **Automated Windows ISO Factory** — Upload an official Windows ISO in chunks (or pick one already placed in `/images/isos/`), inject your chosen `unattend.xml` profile and scripts, and rebuild a bootable BIOS+UEFI ISO in the background using `xorriso`.
+- **Typed Provisioning Packages Hub** — Modern CRUD for managing independent **Entra ID (`.ppkg`)**, **Printer Driver & Ports**, and **Custom Script (`.ps1`/`.cmd`)** packages with delete warnings when linked to profiles.
+- **Multilingual & Contextual Help** — Built-in **English** and **Português (BR)** translations plus detailed `?` help popovers on every option.
+- **Automated Windows ISO Factory** — Upload an official Windows ISO in chunks (or pick one from `/images/isos/`), preview the selected profile summary, and rebuild a bootable BIOS+UEFI ISO in the background using `xorriso`.
 - **FOG 1.8 PXE / WinPE Integration** — Extract `boot.wim`, `BCD`, `boot.sdi`, `bootx64.efi` and `install.wim`/`install.esd` from a custom ISO and publish/update a WinPE entry and Samba share (`/images/winimages`).
-- **FOG Login + Fallback Admin** — Authenticates against the FOG 1.8 API with an allow-list of FOG usernames, plus a local fallback admin account.
+- **FOG Login, SSO & Fallback Admin** — Authenticates via FOG 1.8 SSO token or API credentials with an allow-list of FOG usernames, plus a local fallback admin account.
 - **Upgrade-safe Micro-Plugin** — Installs into `/opt/fog/plugins/fogwindeploy/` (outside FOG's web root).
 
 ## Requirements
 
 - Linux server running **FOG Project 1.8+** (Debian 12/13 or Ubuntu 22.04/24.04)
 - Apache 2.4 + PHP 8.x (already installed by FOG)
-- Packages installed automatically by `scripts/install.sh`: `xorriso`, `p7zip-full`, `wimtools`, `jq`, `curl` (optional: `samba`)
+- Packages installed automatically by `scripts/install.sh`: `xorriso`, `p7zip-full`, `wimtools`, `jq`, `curl`, `openssl`, `php-xml` (optional: `samba`)
 
 ## Quick Installation
 

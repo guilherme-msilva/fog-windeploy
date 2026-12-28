@@ -17,7 +17,7 @@ fi
 echo "=== [1/5] Installing required packages ==="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y xorriso p7zip-full wimtools jq curl openssl
+apt-get install -y xorriso p7zip-full wimtools jq curl openssl php-xml
 
 echo "=== [2/5] Installing FOGWinDeploy to $APP_DIR ==="
 mkdir -p "$APP_DIR"
