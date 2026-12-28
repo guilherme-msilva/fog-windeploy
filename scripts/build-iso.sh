@@ -49,6 +49,7 @@ update_job "running" 65 "Rebuilding bootable ISO (xorriso)..."
 xorriso -as mkisofs \
     -iso-level 4 \
     -full-iso9660-filenames \
+    -J -joliet-long -r \
     -volid "WIN_CUSTOM_FOG" \
     -eltorito-boot boot/etfsboot.com \
     -no-emul-boot \
@@ -56,7 +57,6 @@ xorriso -as mkisofs \
     -eltorito-alt-boot \
     -e efi/microsoft/boot/efisys.bin \
     -no-emul-boot \
-    -udf \
     -o "$OUTPUT_ISO" \
     "$WORK_DIR"
 
