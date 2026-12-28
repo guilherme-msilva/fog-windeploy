@@ -58,9 +58,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
             $flashType = 'err';
         }
     } else {
-        $isoFile   = basename((string)($_POST['iso_file'] ?? ''));
-        $entryName = preg_replace('/[^a-zA-Z0-9_-]/', '-', trim((string)($_POST['entry_name'] ?? 'winpe-default')));
-        $isoPath   = FWD_OUTPUT . '/' . $isoFile;
+        $isoFile     = basename((string)($_POST['iso_file'] ?? ''));
+        $entryName   = preg_replace('/[^a-zA-Z0-9_-]/', '-', trim((string)($_POST['entry_name'] ?? 'windows-deploy')));
+        $description = trim((string)($_POST['menu_description'] ?? ''));
+        $menuShowId  = (int)($_POST['menu_show_id'] ?? 1);
+        $isoPath     = FWD_OUTPUT . '/' . $isoFile;
+
+        if ($description === '') {
+            $description = 'FOGWinDeploy: ' . $entryName . ' (' . $isoFile . ')';
+        }
 
         if (!is_file($isoPath)) {
             $flash = 'Selected custom ISO not found.';
@@ -80,24 +86,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
             );
             exec($cmd);
 
-            $fogHost = parse_url((string)$s['fog_url'], PHP_URL_SCHEME) . '://' . parse_url((string)$s['fog_url'], PHP_URL_HOST);
-            $winpeHttp = $fogHost . '/fogwindeploy/winpe/' . rawurlencode($entryName);
-            $params = "kernel \${fog-ip}/fog/service/ipxe/wimboot\n"
+            // Use explicit http:// scheme with ${fog-ip} to avoid iPXE error 020c613c (Permission denied)
+            $winpeHttp = 'http://${fog-ip}/fogwindeploy/winpe/' . rawurlencode($entryName);
+            $params = "kernel http://\${fog-ip}/fog/service/ipxe/wimboot\n"
                     . "imgfetch --name BCD {$winpeHttp}/BCD BCD\n"
                     . "imgfetch --name boot.sdi {$winpeHttp}/boot.sdi boot.sdi\n"
                     . "imgfetch --name boot.wim {$winpeHttp}/boot.wim boot.wim\n"
                     . "boot || goto MENU";
 
-            $httpCode = fwd_fog_api_request($s, 'POST', '/pxemenuoptions/create', [
+            $payload = [
                 'name'        => 'fogwindeploy-' . $entryName,
-                'description' => 'FOGWinDeploy: ' . $entryName . ' (' . $isoFile . ')',
+                'description' => $description,
                 'params'      => $params,
-                'menuShowID'  => 1,
+                'menuShowID'  => $menuShowId,
                 'default'     => 0,
-            ]);
+            ];
+
+            // Try updating existing entry first, otherwise create
+            $httpCode = fwd_fog_api_request($s, 'PUT', '/pxemenuoptions/' . rawurlencode('fogwindeploy-' . $entryName) . '/edit', $payload);
+            if ($httpCode < 200 || $httpCode >= 300) {
+                $httpCode = fwd_fog_api_request($s, 'POST', '/pxemenuoptions/create', $payload);
+            }
+
+            // Persist local metadata so Edit restores description, ISO and host scope
+            $metaFile = FWD_DATA . '/winpe-entries.json';
+            $meta = fwd_read_json($metaFile, []);
+            $meta[$entryName] = [
+                'description'  => $description,
+                'iso'          => $isoFile,
+                'menu_show_id' => $menuShowId,
+                'updated_at'   => date('c'),
+            ];
+            fwd_write_json($metaFile, $meta);
 
             $apiMsg = ($httpCode >= 200 && $httpCode < 300)
-                ? ' FOG iPXE menu entry created automatically!'
+                ? ' FOG iPXE menu entry created/updated automatically!'
                 : ($httpCode === 0
                     ? ' (Configure FOG URL & API Token in Settings to auto-register the iPXE menu entry).'
                     : " (FOG API returned HTTP {$httpCode} — verify API token in Settings or add the iPXE entry manually).");
@@ -107,7 +130,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
     }
 }
 
+$metaAll = fwd_read_json(FWD_DATA . '/winpe-entries.json', []);
 $editEntry = preg_replace('/[^a-zA-Z0-9_-]/', '-', (string)($_GET['edit'] ?? 'windows-deploy'));
+$editMeta = $metaAll[$editEntry] ?? ['description' => '', 'iso' => '', 'menu_show_id' => 1];
 $outputs = glob(FWD_OUTPUT . '/*.iso') ?: [];
 $entries = is_dir($winpeRoot) ? array_values(array_filter(scandir($winpeRoot) ?: [], fn($d) => $d !== '.' && $d !== '..' && is_dir($winpeRoot . '/' . $d))) : [];
 
@@ -134,6 +159,21 @@ fwd_render_header(t('pxe.title'), 'pxe');
             <div>
                 <label><?= h(t('pxe.entry_name')) ?> <?= fwd_help('help.pxe_entry') ?></label>
                 <input type="text" name="entry_name" value="<?= h($editEntry) ?>" required>
+            </div>
+        </div>
+        <div class="grid" style="margin-top:10px;">
+            <div>
+                <label>Menu Description</label>
+                <input type="text" name="menu_description" value="<?= h((string)$editMeta['description']) ?>" placeholder="e.g. Install Windows 11 24H2 (FOGWinDeploy)">
+            </div>
+            <div>
+                <label>Menu Show With (Hosts)</label>
+                <select name="menu_show_id">
+                    <option value="1" <?= ((int)$editMeta['menu_show_id'] === 1) ? 'selected' : '' ?>>All Hosts</option>
+                    <option value="2" <?= ((int)$editMeta['menu_show_id'] === 2) ? 'selected' : '' ?>>Only Registered Hosts</option>
+                    <option value="3" <?= ((int)$editMeta['menu_show_id'] === 3) ? 'selected' : '' ?>>Only Non-Registered Hosts</option>
+                    <option value="0" <?= ((int)$editMeta['menu_show_id'] === 0) ? 'selected' : '' ?>>Do Not List on Menu</option>
+                </select>
             </div>
         </div>
         <div style="margin-top:16px;"><button class="btn" type="submit"><?= h(t('pxe.publish_btn')) ?></button></div>
