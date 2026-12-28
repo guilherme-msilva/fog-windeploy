@@ -1,0 +1,17 @@
+# Runtime data & secrets
+data/auth.json
+data/settings.json
+data/jobs/
+data/logs/
+data/uploads/
+data/output/
+data/profiles/
+data/provisioning/
+
+# Large binaries
+*.iso
+*.wim
+*.esd
+*.ppkg
+*.zip
+*.log
