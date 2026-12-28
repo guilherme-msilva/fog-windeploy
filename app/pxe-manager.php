@@ -9,11 +9,11 @@ $flash = '';
 $flashType = 'ok';
 $winpeRoot = rtrim((string)$s['winpe_target_dir'], '/');
 
-function fwd_fog_api_request(array $s, string $method, string $path, ?array $body = null): int {
+function fwd_fog_api_request(array $s, string $method, string $path, ?array $body = null): array {
     $fogUrl = rtrim((string)$s['fog_url'], '/');
     $fogToken = trim((string)$s['fog_api_token']);
     if ($fogUrl === '' || $fogToken === '' || !function_exists('curl_init')) {
-        return 0;
+        return ['code' => 0, 'body' => ''];
     }
     $apiBase = preg_match('#/api/v1$#', $fogUrl) ? $fogUrl : $fogUrl . '/api/v1';
     $headers = ['Content-Type: application/json'];
@@ -37,10 +37,24 @@ function fwd_fog_api_request(array $s, string $method, string $path, ?array $bod
     if ($body !== null) {
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
     }
-    curl_exec($ch);
+    $resp = (string)curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
-    return $code;
+    return ['code' => $code, 'body' => $resp];
+}
+
+function fwd_fog_find_pxe_id(array $s, string $name): ?int {
+    $res = fwd_fog_api_request($s, 'GET', '/pxemenuoptions');
+    if ($res['code'] < 200 || $res['code'] >= 300) return null;
+    $data = json_decode($res['body'], true);
+    $list = $data['pxemenuoptions'] ?? $data['data'] ?? $data ?? [];
+    if (!is_array($list)) return null;
+    foreach ($list as $item) {
+        if (is_array($item) && ($item['name'] ?? '') === $name && !empty($item['id'])) {
+            return (int)$item['id'];
+        }
+    }
+    return null;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
@@ -51,7 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
         $targetDir = $winpeRoot . '/' . $entryName;
         if ($entryName !== '' && is_dir($targetDir)) {
             exec('rm -rf ' . escapeshellarg($targetDir));
-            $code = fwd_fog_api_request($s, 'DELETE', '/pxemenuoptions/' . rawurlencode('fogwindeploy-' . $entryName));
+            $pxeId = fwd_fog_find_pxe_id($s, 'fogwindeploy-' . $entryName);
+            $code = $pxeId ? fwd_fog_api_request($s, 'DELETE', '/pxemenuoptions/' . $pxeId)['code'] : 0;
             $flash = "Entry '$entryName' deleted." . ($code >= 200 && $code < 300 ? ' FOG iPXE menu entry removed.' : '');
         } else {
             $flash = 'Entry directory not found.';
@@ -102,10 +117,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
                 'default'     => 0,
             ];
 
-            // Try updating existing entry first, otherwise create
-            $httpCode = fwd_fog_api_request($s, 'PUT', '/pxemenuoptions/' . rawurlencode('fogwindeploy-' . $entryName) . '/edit', $payload);
-            if ($httpCode < 200 || $httpCode >= 300) {
-                $httpCode = fwd_fog_api_request($s, 'POST', '/pxemenuoptions/create', $payload);
+            // Look up existing numeric ID so PUT edits in place instead of returning HTTP 409
+            $pxeId = fwd_fog_find_pxe_id($s, 'fogwindeploy-' . $entryName);
+            if ($pxeId) {
+                $httpCode = fwd_fog_api_request($s, 'PUT', '/pxemenuoptions/' . $pxeId . '/edit', $payload)['code'];
+            } else {
+                $httpCode = fwd_fog_api_request($s, 'POST', '/pxemenuoptions/create', $payload)['code'];
             }
 
             // Persist local metadata so Edit restores description, ISO and host scope
