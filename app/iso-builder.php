@@ -157,13 +157,25 @@ fwd_render_header(t('iso.title'), 'iso');
 <div class="card">
     <h2><?= h(t('iso.jobs_h2')) ?></h2>
     <table>
-        <thead><tr><th>Job ID</th><th>Output</th><th>Status</th><th>Started</th></tr></thead>
+        <thead><tr><th>Job ID</th><th>Output</th><th>Progress</th><th>Status</th><th>Started</th></tr></thead>
         <tbody>
-        <?php foreach (array_slice($jobs, 0, 10) as $jf): $j = fwd_read_json($jf, []); ?>
-            <tr>
-                <td><?= h((string)($j['id'] ?? '')) ?></td>
+        <?php foreach (array_slice($jobs, 0, 10) as $jf):
+            $j = fwd_read_json($jf, []);
+            $jid = (string)($j['id'] ?? '');
+            $jst = (string)($j['status'] ?? '');
+            $jpct = (int)($j['progress'] ?? ($jst === 'completed' ? 100 : 5));
+            $jstep = (string)($j['step'] ?? $jst);
+        ?>
+            <tr data-job-id="<?= h($jid) ?>" data-job-status="<?= h($jst) ?>">
+                <td><?= h($jid) ?></td>
                 <td><?= h((string)($j['output'] ?? '')) ?></td>
-                <td><?= h((string)($j['status'] ?? '')) ?></td>
+                <td style="min-width:190px;">
+                    <div style="background:#e2e8f0;border-radius:999px;height:10px;overflow:hidden;">
+                        <div class="job-bar" style="width:<?= $jpct ?>%;height:100%;background:<?= $jst === 'completed' ? '#16a34a' : '#2563eb' ?>;transition:width .4s;"></div>
+                    </div>
+                    <div class="muted job-step" style="font-size:.76rem;margin-top:2px;"><?= $jpct ?>% — <?= h($jstep) ?></div>
+                </td>
+                <td><span class="badge <?= $jst === 'completed' ? 'ok' : '' ?> job-status"><?= h($jst) ?></span></td>
                 <td><?= h((string)($j['started_at'] ?? '')) ?></td>
             </tr>
         <?php endforeach; ?>
@@ -212,5 +224,35 @@ async function uploadIso() {
     status.textContent = 'Upload complete! Reloading...';
     setTimeout(() => location.reload(), 800);
 }
+function pollRunningJobs() {
+    const rows = document.querySelectorAll('tr[data-job-status="running"]');
+    if (!rows.length) return;
+    rows.forEach(async row => {
+        const id = row.dataset.jobId;
+        try {
+            const res = await fetch('api/job-status.php?id=' + encodeURIComponent(id));
+            if (!res.ok) return;
+            const j = await res.json();
+            const pct = j.progress ?? (j.status === 'completed' ? 100 : 10);
+            const bar = row.querySelector('.job-bar');
+            const step = row.querySelector('.job-step');
+            const badge = row.querySelector('.job-status');
+            if (bar) {
+                bar.style.width = pct + '%';
+                if (j.status === 'completed') bar.style.background = '#16a34a';
+            }
+            if (step) step.textContent = pct + '% — ' + (j.step || j.status);
+            if (badge) {
+                badge.textContent = j.status;
+                if (j.status === 'completed') badge.classList.add('ok');
+            }
+            if (j.status !== 'running') {
+                row.dataset.jobStatus = j.status;
+                if (j.status === 'completed') setTimeout(() => location.reload(), 1200);
+            }
+        } catch (e) {}
+    });
+}
+setInterval(pollRunningJobs, 2500);
 </script>
 <?php fwd_render_footer(); ?>
