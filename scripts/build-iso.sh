@@ -9,8 +9,12 @@ BOOTSTRAP_PS1="$4"
 PUBLIC_BASE_URL="$5"
 JOB_FILE="$6"
 
-WORK_DIR="$(mktemp -d /tmp/fwd-iso-XXXXXX)"
+WORK_DIR="$(mktemp -d /var/tmp/fwd-iso-XXXXXX)"
+on_error() {
+    update_job "failed" 0 "Failed — check build log"
+}
 cleanup() { rm -rf "$WORK_DIR"; }
+trap on_error ERR
 trap cleanup EXIT
 
 update_job() {

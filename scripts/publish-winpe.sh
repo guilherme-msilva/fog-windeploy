@@ -7,7 +7,7 @@ ISO_PATH="$1"
 WINPE_DIR="$2"
 SAMBA_DIR="$3"
 
-WORK_DIR="$(mktemp -d /tmp/fwd-winpe-XXXXXX)"
+WORK_DIR="$(mktemp -d /var/tmp/fwd-winpe-XXXXXX)"
 cleanup() { rm -rf "$WORK_DIR"; }
 trap cleanup EXIT
 
