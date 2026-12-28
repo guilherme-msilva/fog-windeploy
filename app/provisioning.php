@@ -40,12 +40,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
         if (!is_dir($pkgDir)) @mkdir($pkgDir, 0775, true);
 
         $filename = (string)($prev['filename'] ?? '');
+        $autoPpkg = trim((string)($_POST['preferred_ppkg_name'] ?? ''));
+        $autoInf  = trim((string)($_POST['driver_inf_name'] ?? ''));
+        $autoScript = (string)($_POST['script_content'] ?? '');
+
         if (isset($_FILES['pkg_file']) && $_FILES['pkg_file']['error'] === UPLOAD_ERR_OK) {
             $safe = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename((string)$_FILES['pkg_file']['name']));
             $ext = strtolower(pathinfo($safe, PATHINFO_EXTENSION));
             if (in_array($ext, ['zip', 'ppkg', 'ps1', 'cmd', 'bat'], true)) {
-                if (@move_uploaded_file($_FILES['pkg_file']['tmp_name'], $pkgDir . '/' . $safe)) {
+                $dest = $pkgDir . '/' . $safe;
+                if (@move_uploaded_file($_FILES['pkg_file']['tmp_name'], $dest)) {
                     $filename = $safe;
+                    // Auto-detect contents from uploaded file
+                    if ($ext === 'ppkg' && $autoPpkg === '') {
+                        $autoPpkg = $safe;
+                    } elseif (in_array($ext, ['ps1', 'cmd', 'bat'], true) && trim($autoScript) === '') {
+                        $autoScript = (string)@file_get_contents($dest);
+                    } elseif ($ext === 'zip' && class_exists('ZipArchive')) {
+                        $zip = new ZipArchive();
+                        if ($zip->open($dest) === true) {
+                            for ($i = 0; $i < $zip->numFiles; $i++) {
+                                $entry = (string)$zip->getNameIndex($i);
+                                $entryExt = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
+                                if ($type === 'entra' && $autoPpkg === '' && $entryExt === 'ppkg') {
+                                    $autoPpkg = basename($entry);
+                                }
+                                if ($type === 'printer' && $autoInf === '' && $entryExt === 'inf') {
+                                    $autoInf = basename($entry);
+                                }
+                            }
+                            $zip->close();
+                        }
+                    }
                 }
             }
         }
@@ -57,11 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
             'type'                => $type,
             'description'         => trim((string)($_POST['description'] ?? '')),
             'filename'            => $filename,
-            'preferred_ppkg_name' => trim((string)($_POST['preferred_ppkg_name'] ?? '')),
-            'driver_inf_name'     => trim((string)($_POST['driver_inf_name'] ?? '')),
+            'preferred_ppkg_name' => $autoPpkg,
+            'driver_inf_name'     => $autoInf,
             'driver_name'         => trim((string)($_POST['driver_name'] ?? '')),
             'ports'               => $ports,
-            'script_content'      => (string)($_POST['script_content'] ?? ''),
+            'script_content'      => $autoScript,
         ];
         if (fwd_save_package($pkg)) {
             $flash = "Package '{$pkg['name']}' saved.";
@@ -85,9 +111,9 @@ fwd_render_header(t('prov.title'), 'provisioning');
 <div class="page-head">
     <h1><?= h(t('prov.title')) ?></h1>
     <?php if ($mode === 'list'): ?>
-        <a href="provisioning.php?action=new" class="btn">+ New Package</a>
+        <a href="provisioning.php?action=new" class="btn"><?= h(t('prov.new_btn')) ?></a>
     <?php else: ?>
-        <a href="provisioning.php" class="btn btn-ghost">&larr; Back to List</a>
+        <a href="provisioning.php" class="btn btn-ghost">&larr; <?= h(t('prov.back_btn')) ?></a>
     <?php endif; ?>
 </div>
 
@@ -95,12 +121,12 @@ fwd_render_header(t('prov.title'), 'provisioning');
 
 <?php if ($mode === 'list'): ?>
 <div class="card">
-    <h2>Provisioning Packages</h2>
+    <h2><?= h(t('prov.list_h2')) ?></h2>
     <table>
-        <thead><tr><th>Name</th><th>Type</th><th>File</th><th>Used By</th><th><?= h(t('common.actions')) ?></th></tr></thead>
+        <thead><tr><th><?= h(t('prov.col_name')) ?></th><th><?= h(t('prov.col_type')) ?></th><th><?= h(t('prov.col_file')) ?></th><th><?= h(t('prov.col_used_by')) ?></th><th><?= h(t('common.actions')) ?></th></tr></thead>
         <tbody>
         <?php if (empty($packages)): ?>
-            <tr><td colspan="5" class="muted">No provisioning packages yet. Click <strong>+ New Package</strong> to create one.</td></tr>
+            <tr><td colspan="5" class="muted"><?= h(t('prov.empty')) ?></td></tr>
         <?php else: foreach ($packages as $pkg):
             $usedBy = fwd_package_used_by_profiles((string)$pkg['id']);
         ?>
@@ -108,7 +134,7 @@ fwd_render_header(t('prov.title'), 'provisioning');
                 <td><strong><?= h((string)$pkg['name']) ?></strong><?php if (!empty($pkg['description'])): ?><div class="muted"><?= h((string)$pkg['description']) ?></div><?php endif; ?></td>
                 <td><span class="badge ok"><?= h(fwd_package_type_label((string)$pkg['type'])) ?></span></td>
                 <td><code><?= h((string)($pkg['filename'] ?: '—')) ?></code></td>
-                <td><?= empty($usedBy) ? '<span class="muted">Unused</span>' : h(implode(', ', $usedBy)) ?></td>
+                <td><?= empty($usedBy) ? '<span class="muted">' . h(t('prov.unused')) . '</span>' : h(implode(', ', $usedBy)) ?></td>
                 <td style="white-space:nowrap;">
                     <a class="btn btn-ghost" style="padding:5px 10px;font-size:.8rem;" href="provisioning.php?action=edit&id=<?= urlencode((string)$pkg['id']) ?>"><?= h(t('common.edit')) ?></a>
                     <form method="post" style="display:inline;" onsubmit="return confirm('<?= empty($usedBy) ? 'Delete this package?' : 'This package is linked to: ' . h(implode(', ', $usedBy)) . '. Delete anyway?' ?>');">
@@ -130,7 +156,7 @@ fwd_render_header(t('prov.title'), 'provisioning');
     $p = $editPkg ?? ['id' => '', 'name' => '', 'type' => 'entra', 'description' => '', 'filename' => '', 'preferred_ppkg_name' => '', 'driver_inf_name' => '', 'driver_name' => '', 'ports' => [], 'script_content' => ''];
 ?>
 <div class="flash <?= $isEdit ? 'warn' : 'ok' ?>">
-    <?= $isEdit ? 'Editing package: <strong>' . h((string)$p['name']) . '</strong>' : 'Creating a <strong>new provisioning package</strong>' ?>
+    <?= $isEdit ? sprintf(h(t('prov.editing')), '<strong>' . h((string)$p['name']) . '</strong>') : '<strong>' . h(t('prov.creating')) . '</strong>' ?>
 </div>
 
 <div class="card">
@@ -140,39 +166,39 @@ fwd_render_header(t('prov.title'), 'provisioning');
         <input type="hidden" name="pkg_id" value="<?= h((string)$p['id']) ?>">
 
         <div class="grid">
-            <div><label>Package Name</label><input type="text" name="name" value="<?= h((string)$p['name']) ?>" required placeholder="e.g. Entra ID 2026 / Printers Lab A"></div>
+            <div><label><?= h(t('prov.pkg_name')) ?></label><input type="text" name="name" value="<?= h((string)$p['name']) ?>" required placeholder="e.g. Entra ID 2026 / Printers Lab A"></div>
             <div>
-                <label>Package Type</label>
+                <label><?= h(t('prov.pkg_type')) ?></label>
                 <select name="type" id="pkgType" onchange="togglePkgFields()">
-                    <option value="entra" <?= $p['type'] === 'entra' ? 'selected' : '' ?>>Entra ID (.ppkg / .zip)</option>
-                    <option value="printer" <?= $p['type'] === 'printer' ? 'selected' : '' ?>>Printer Driver &amp; Ports</option>
-                    <option value="script" <?= $p['type'] === 'script' ? 'selected' : '' ?>>Custom Script (.ps1 / .cmd)</option>
+                    <option value="entra" <?= $p['type'] === 'entra' ? 'selected' : '' ?>><?= h(t('prov.type_entra')) ?></option>
+                    <option value="printer" <?= $p['type'] === 'printer' ? 'selected' : '' ?>><?= h(t('prov.type_printer')) ?></option>
+                    <option value="script" <?= $p['type'] === 'script' ? 'selected' : '' ?>><?= h(t('prov.type_script')) ?></option>
                 </select>
             </div>
         </div>
 
-        <label>Description (optional)</label>
-        <input type="text" name="description" value="<?= h((string)$p['description']) ?>" placeholder="Short note about what this package installs">
+        <label><?= h(t('prov.pkg_desc')) ?></label>
+        <input type="text" name="description" value="<?= h((string)$p['description']) ?>">
 
-        <label>Upload Package File (.zip / .ppkg / .ps1 / .cmd)<?php if (!empty($p['filename'])): ?> — current: <code><?= h((string)$p['filename']) ?></code><?php endif; ?></label>
+        <label><?= h(t('prov.pkg_file')) ?><?php if (!empty($p['filename'])): ?> — <?= h(t('prov.current_file')) ?>: <code><?= h((string)$p['filename']) ?></code><?php endif; ?></label>
         <input type="file" name="pkg_file" accept=".zip,.ppkg,.ps1,.cmd,.bat">
 
         <div id="fields-entra" style="margin-top:12px;">
-            <label>Preferred .ppkg Filename inside ZIP <?= fwd_help('help.prov_entra') ?></label>
-            <input type="text" name="preferred_ppkg_name" value="<?= h((string)$p['preferred_ppkg_name']) ?>" placeholder="e.g. AzureAD.ppkg">
+            <label><?= h(t('prov.ppkg_name')) ?> <?= fwd_help('help.prov_entra') ?></label>
+            <input type="text" name="preferred_ppkg_name" value="<?= h((string)$p['preferred_ppkg_name']) ?>" placeholder="AzureAD.ppkg">
         </div>
 
         <div id="fields-printer" style="margin-top:12px;">
             <div class="grid">
-                <div><label>INF Filename <?= fwd_help('help.prov_printers') ?></label><input type="text" name="driver_inf_name" value="<?= h((string)$p['driver_inf_name']) ?>" placeholder="e.g. hpcu255u.inf"></div>
-                <div><label>Windows Driver Name</label><input type="text" name="driver_name" value="<?= h((string)$p['driver_name']) ?>" placeholder="e.g. HP Universal Printing PCL 6"></div>
+                <div><label><?= h(t('prov.inf_name')) ?> <?= fwd_help('help.prov_printers') ?></label><input type="text" name="driver_inf_name" value="<?= h((string)$p['driver_inf_name']) ?>" placeholder="hpcu255u.inf"></div>
+                <div><label><?= h(t('prov.driver_name')) ?></label><input type="text" name="driver_name" value="<?= h((string)$p['driver_name']) ?>" placeholder="HP Universal Printing PCL 6"></div>
             </div>
-            <label>Printer IP Addresses / Ports (1 per line)</label>
+            <label><?= h(t('prov.ports')) ?></label>
             <textarea name="ports"><?= h(implode("\n", (array)$p['ports'])) ?></textarea>
         </div>
 
         <div id="fields-script" style="margin-top:12px;">
-            <label>Inline Script Content (optional if uploading a file)</label>
+            <label><?= h(t('prov.script_body')) ?></label>
             <textarea name="script_content" style="min-height:160px;"><?= h((string)$p['script_content']) ?></textarea>
         </div>
 

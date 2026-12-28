@@ -137,11 +137,11 @@ fwd_render_header(t('nav.unattend'), 'unattend');
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <?php if ($mode === 'list'): ?>
             <button type="button" class="btn btn-ghost" onclick="document.getElementById('importModal').classList.add('open')"><?= h(t('unattend.import_btn')) ?></button>
-            <a href="unattend.php?action=new" class="btn">+ New Profile</a>
+            <a href="unattend.php?action=new" class="btn"><?= h(t('unattend.new_btn')) ?></a>
         <?php else: ?>
             <button type="button" class="btn btn-ghost" onclick="applyPreset('auto')"><?= h(t('unattend.preset_auto')) ?></button>
             <button type="button" class="btn btn-ghost" onclick="applyPreset('interactive')"><?= h(t('unattend.preset_inter')) ?></button>
-            <a href="unattend.php" class="btn btn-ghost">&larr; Back to List</a>
+            <a href="unattend.php" class="btn btn-ghost">&larr; <?= h(t('unattend.back_btn')) ?></a>
         <?php endif; ?>
     </div>
 </div>
@@ -258,15 +258,15 @@ fwd_render_header(t('nav.unattend'), 'unattend');
         <div class="tab-pane" id="t-scr">
             <label class="check"><input type="checkbox" name="run_bootstrap" <?= !empty($editing['run_bootstrap']) ? 'checked' : '' ?>> <?= h(t('unattend.run_bootstrap')) ?> <?= fwd_help('help.run_bootstrap') ?></label>
 
-            <label style="margin-top:14px;">Delivery Mode for Linked Packages</label>
+            <label style="margin-top:14px;"><?= h(t('unattend.delivery_label')) ?></label>
             <select name="delivery_mode">
-                <option value="https" <?= ($editing['delivery_mode'] ?? 'https') === 'https' ? 'selected' : '' ?>>Dynamic (HTTPS) — always downloads latest files from server (no need to rebuild ISO)</option>
-                <option value="offline" <?= ($editing['delivery_mode'] ?? 'https') === 'offline' ? 'selected' : '' ?>>Embedded (Offline) — copies package files directly inside the ISO</option>
+                <option value="https" <?= ($editing['delivery_mode'] ?? 'https') === 'https' ? 'selected' : '' ?>><?= h(t('unattend.delivery_https')) ?></option>
+                <option value="offline" <?= ($editing['delivery_mode'] ?? 'https') === 'offline' ? 'selected' : '' ?>><?= h(t('unattend.delivery_off')) ?></option>
             </select>
 
-            <label style="margin-top:14px;">Linked Provisioning Packages</label>
+            <label style="margin-top:14px;"><?= h(t('unattend.linked_label')) ?></label>
             <?php if (empty($allPackages)): ?>
-                <p class="muted">No packages found. Create them in <a href="provisioning.php?action=new">Provisioning Hub</a> first.</p>
+                <p class="muted"><?= h(t('unattend.linked_empty')) ?></p>
             <?php else: foreach ($allPackages as $pkg):
                 $checked = in_array((string)$pkg['id'], (array)($editing['linked_packages'] ?? []), true) ? 'checked' : '';
             ?>
