@@ -101,12 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && fwd_verify_csrf()) {
             );
             exec($cmd);
 
-            // Use explicit http:// scheme with ${fog-ip} to avoid iPXE error 020c613c (Permission denied)
-            $winpeHttp = 'http://${fog-ip}/fogwindeploy/winpe/' . rawurlencode($entryName);
-            $params = "kernel http://\${fog-ip}/fog/service/ipxe/wimboot\n"
-                    . "imgfetch --name BCD {$winpeHttp}/BCD BCD\n"
-                    . "imgfetch --name boot.sdi {$winpeHttp}/boot.sdi boot.sdi\n"
-                    . "imgfetch --name boot.wim {$winpeHttp}/boot.wim boot.wim\n"
+            // Match FOG 1.8 boot scheme (${boot-url}) to avoid HTTPS->HTTP downgrade & iPXE 020c613c errors
+            $scheme = parse_url((string)$s['fog_url'], PHP_URL_SCHEME) ?: 'https';
+            $winpeUrl = $scheme . '://${fog-ip}/fogwindeploy/winpe/' . rawurlencode($entryName);
+            $params = "kernel \${boot-url}/service/ipxe/wimboot\n"
+                    . "imgfetch --name BCD {$winpeUrl}/BCD BCD\n"
+                    . "imgfetch --name boot.sdi {$winpeUrl}/boot.sdi boot.sdi\n"
+                    . "imgfetch --name boot.wim {$winpeUrl}/boot.wim boot.wim\n"
                     . "boot || goto MENU";
 
             $payload = [
